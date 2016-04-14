@@ -258,9 +258,7 @@ CREATE TABLE IF NOT EXISTS owl_isp(
 	isp_id SMALLINT PRIMARY KEY,
 	isp_name VARCHAR(64) NOT NULL,
 	isp_acronym VARCHAR(16) NOT NULL,
-	CONSTRAINT UNIQUE INDEX unq_owl_isp__isp_acronym
-		(isp_acronym ASC),
-	INDEX ix_owl_isp__isp_name
+	CONSTRAINT UNIQUE INDEX unq_owl_isp__isp_name
 		(isp_name ASC)
 )
   DEFAULT CHARSET =utf8
@@ -301,7 +299,8 @@ CREATE TABLE IF NOT EXISTS nqm_agent(
 	ag_isp_id SMALLINT NOT NULL DEFAULT -1,
 	ag_pv_id SMALLINT NOT NULL DEFAULT -1,
 	ag_ct_id SMALLINT NOT NULL DEFAULT -1,
-	ag_status BIT(8) NOT NULL DEFAULT b'00000001',
+	ag_status BOOLEAN NOT NULL DEFAULT true,
+	ag_last_heartbeat TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
 	CONSTRAINT fk_nqm_agent__owl_isp FOREIGN KEY
 		(ag_isp_id) REFERENCES owl_isp(isp_id)
 			ON DELETE RESTRICT
@@ -321,6 +320,16 @@ CREATE TABLE IF NOT EXISTS nqm_agent(
   DEFAULT CHARSET =utf8
   COLLATE =utf8_unicode_ci;
 
+CREATE TABLE IF NOT EXISTS nqm_target_class(
+	class_id INT(11) UNSIGNED PRIMARY KEY AUTO_INCREMENT,
+	weight INT(11) UNSIGNED NOT NULL,
+	name VARCHAR(50) NOT NULL,
+	CONSTRAINT UNIQUE INDEX unq_nqm_target_class__weight
+		(weight)
+)
+	DEFAULT CHARSET =utf8
+	COLLATE =utf8_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS nqm_target(
 	tg_id INT PRIMARY KEY AUTO_INCREMENT,
 	tg_name VARCHAR(128) NOT NULL,
@@ -330,6 +339,12 @@ CREATE TABLE IF NOT EXISTS nqm_target(
 	tg_ct_id SMALLINT NOT NULL DEFAULT -1,
 	tg_name_tag VARCHAR(64),
 	tg_probed_by_all BOOLEAN NOT NULL DEFAULT false,
+	tg_class_weight INT(11) UNSIGNED,
+	tg_available BOOLEAN NOT NULL DEFAULT false,
+	tg_last_result BOOLEAN NOT NULL DEFAULT false,
+	tg_status BOOLEAN NOT NULL DEFAULT false,
+	tg_last_probed_ts TIMESTAMP,
+	tg_created_ts TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
 	CONSTRAINT UNIQUE INDEX unq_nqm_target__tg_host
 		(tg_host),
 	INDEX ix_nqm_target__tg_name_tag
@@ -346,6 +361,10 @@ CREATE TABLE IF NOT EXISTS nqm_target(
 			ON UPDATE RESTRICT,
 	CONSTRAINT fk_nqm_target__owl_city FOREIGN KEY
 		(tg_ct_id) REFERENCES owl_city(ct_id)
+			ON DELETE RESTRICT
+			ON UPDATE RESTRICT,
+	CONSTRAINT fk_nqm_target__nqm_target_class FOREIGN KEY
+		(tg_class_weight) REFERENCES nqm_target_class(weight)
 			ON DELETE RESTRICT
 			ON UPDATE RESTRICT
 )
@@ -426,7 +445,7 @@ CREATE TABLE IF NOT EXISTS nqm_pt_target_filter_city(
 
 INSERT INTO owl_isp(isp_id, isp_name, isp_acronym)
 VALUES
-    (-1, '<UNDEFINED>', '<UNDEFINED>'),
+	(-1, '<UNDEFINED>', '<UNDEFINED>'),
 	(1, '北京三信时代', 'BJCIII'),
 	(2, '教育网', 'CERNET'),
 	(3, '移动', 'CMCC'),
@@ -451,14 +470,20 @@ VALUES
 	(22, '日本电信电话', 'NTT'),
 	(23, '台湾中华电信', 'CHT'),
 	(24, '香港和记通讯', 'HGC'),
-	(25, '台湾大电讯', 'TWM')
+	(25, '台湾大电讯', 'TWM'),
+	(26, '世纪互联', '<UNDEFINED>'),
+	(27, '中电华通', '<UNDEFINED>'),
+	(28, '其它境外', '<UNDEFINED>'),
+	(29, '大陆其他', '<UNDEFINED>'),
+	(30, '科技网', '<UNDEFINED>'),
+	(31, '网通', '<UNDEFINED>')
 ON DUPLICATE KEY UPDATE
     isp_name = VALUES(isp_name),
     isp_acronym = VALUES(isp_acronym);
 
 INSERT INTO owl_province(pv_id, pv_name)
 VALUES
-    (-1, '<UNDEFINED>'),
+	(-1, '<UNDEFINED>'),
 	(1, '内蒙古'),
 	(2, '山西'),
 	(3, '河北'),
@@ -492,13 +517,15 @@ VALUES
 	(31, '西藏'),
 	(32, '香港'),
 	(33, '澳门'),
-	(34, '台湾')
+	(34, '台湾'),
+	(35, '中国其它'),
+	(36, '国外其它')
 ON DUPLICATE KEY UPDATE
     pv_name = VALUES(pv_name);
 
 INSERT INTO owl_city(ct_id, ct_pv_id, ct_name, ct_post_code)
 VALUES
-    (-1, -1, '<UNDEFINED>', '<UNDEFINED>'),
+	(-1, -1, '<UNDEFINED>', '<UNDEFINED>'),
 	(1, 4, '北京市', '100000'),
 	(2, 12, '天津市', '300000'),
 	(3, 8, '上海市', '200000'),
@@ -795,3 +822,17 @@ ON DUPLICATE KEY UPDATE
     ct_pv_id = VALUES(ct_pv_id),
     ct_name = VALUES(ct_name),
     ct_post_code = VALUES(ct_post_code);
+
+INSERT INTO nqm_target_class(weight, name)
+VALUES
+	(10000, "骨干网路由IP"),
+	(9000, "基调IDC路由IP"),
+	(8500, "基调IDC未分类IP"),
+	(8000, "基调IDC主机IP"),
+	(7000, "IDC机房路由IP"),
+	(5000, "IDC机房主机IP"),
+	(3000, "普通路由IP"),
+	(1000, "普通主机IP")
+ON DUPLICATE KEY UPDATE
+		weight = VALUES(weight),
+		name = VALUES(name);
